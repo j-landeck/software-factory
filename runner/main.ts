@@ -15,6 +15,8 @@ export type Config = {
   /** Wie viele Agent-Läufe gleichzeitig, über alle Phasen und Repos (Prüfung, Bau, Abnahme, Verbesserung) */
   maxParallel: number;
   model: string;
+  /** Optional: eigenes Modell je Schritt. Was fehlt, nutzt `model`. `escalation` gilt für schwierige Fälle (siehe modelsFor). */
+  models?: { check?: string; tickets?: string; implement?: string; finish?: string; accept?: string; escalation?: string };
   workflow: string;
   pollSeconds: number;
   jobTimeoutMinutes: number;
@@ -36,7 +38,7 @@ export type Config = {
 
 type Comment = { author: { login: string } | null; body: string; createdAt: string };
 type Issue = { number: number; title: string; body: string; url: string; labels: { name: string }[]; comments: Comment[]; parent?: { number: number } | null };
-type Container = { name: string; repo: string; issue: number; phase: Phase; mode: string; running: boolean; startedAt: string; finishedAt: string; exitCode: number };
+type Container = { name: string; repo: string; issue: number; phase: Phase; mode: string; model?: string; running: boolean; startedAt: string; finishedAt: string; exitCode: number };
 type Phase = "check" | "build" | "accept";
 type Mode = "new" | "answer" | "change-request" | "retry" | "rework";
 
@@ -301,6 +303,7 @@ async function listContainers(): Promise<Container[]> {
       name, repo: info.Config.Labels["sf.repo"], issue: Number(info.Config.Labels["sf.issue"]),
       phase: (info.Config.Labels["sf.phase"] ?? "build") as Phase,
       mode: info.Config.Labels["sf.mode"] ?? "new",
+      model: info.Config.Labels["sf.model"],
       finishedAt: info.State.FinishedAt,
       running: info.State.Running, startedAt: info.State.StartedAt, exitCode: info.State.ExitCode,
     });
@@ -361,6 +364,23 @@ async function imageFor(cfg: Config, repo: string): Promise<string> {
   return tag;
 }
 
+/**
+ * Welches Modell läuft? `main` für den Lauf, `tickets` und `finish` für die Pocock-Bauschritte.
+ * Schwierige Fälle bekommen `models.escalation`: das Issue-Label "opus" (alle Phasen) oder ein Bau-Lauf,
+ * nachdem die Abnahme das Ergebnis zurückgegeben hat. (Das Label heißt nicht "factory:…", weil setStage die entfernt.)
+ */
+export function modelsFor(cfg: Config, issue: { labels: { name: string }[] }, phase: Phase, mode: Mode): { main: string; tickets: string; finish: string } {
+  const m = cfg.models ?? {};
+  const strong = m.escalation || cfg.model;
+  if (issue.labels.some((l) => l.name === "opus")) return { main: strong, tickets: strong, finish: strong };
+  if (phase === "check" || phase === "accept") {
+    const one = m[phase] || cfg.model;
+    return { main: one, tickets: one, finish: one };
+  }
+  const implement = m.implement || cfg.model;
+  return { main: mode === "rework" ? strong : implement, tickets: m.tickets || implement, finish: m.finish || implement };
+}
+
 async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mode: Mode, prUrl?: string, extra?: string) {
   const name = containerName(repo, issue.number);
   const dir = jobDir(cfg, repo, issue.number);
@@ -384,18 +404,20 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
 
   const ghToken = (await gh(["auth", "token"])).trim();
   const authVar = process.env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY";
+  const models = modelsFor(cfg, issue, phase, mode);
   await docker(["rm", "-f", name]).catch(() => {});
   await docker([
     "run", "-d", "--name", name,
+    "--label", `sf.model=${models.main}`,
     "--label", "software-factory=1", "--label", `sf.repo=${repo}`, "--label", `sf.issue=${issue.number}`, "--label", `sf.phase=${phase}`, "--label", `sf.mode=${mode}`,
     ...agentLimits(cfg),
     "-e", `REPO=${repo}`, "-e", `ISSUE=${issue.number}`, "-e", `BRANCH=factory/${issue.number}`,
-    "-e", `MODEL=${cfg.model}`, "-e", `WORKFLOW=${cfg.workflow}`, "-e", `PHASE=${phase}`, "-e", `MODE=${mode}`,
+    "-e", `MODEL=${models.main}`, "-e", `MODEL_TICKETS=${models.tickets}`, "-e", `MODEL_FINISH=${models.finish}`, "-e", `WORKFLOW=${cfg.workflow}`, "-e", `PHASE=${phase}`, "-e", `MODE=${mode}`,
     "-e", "GH_TOKEN", "-e", authVar, // Werte kommen aus der Umgebung, nicht aus der Kommandozeile
     "-v", `${dir}:/work`, ...scenarioMount,
     await imageFor(cfg, repo),
   ], { GH_TOKEN: ghToken });
-  log("job:started", { repo, issue: issue.number, phase, mode, container: name });
+  log("job:started", { repo, issue: issue.number, phase, mode, container: name, models });
 }
 
 /** Nach einem Bau-Lauf: Sind die Pflicht-Checks auf genau dem gepushten Stand grün und ist die Spec unverändert? */
@@ -460,7 +482,7 @@ async function finish(cfg: Config, c: Container, reason?: string) {
   appendFileSync(join(cfg.dataDir, "metrics.jsonl"), JSON.stringify({
     t: new Date().toISOString(), repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode,
     status: metricStatus, exitCode: c.exitCode, seconds: Number.isFinite(seconds) ? seconds : null,
-    turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, model: cfg.model,
+    turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, model: c.model ?? cfg.model,
   }) + "\n");
 
   if (ended) {

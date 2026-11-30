@@ -61,7 +61,7 @@ run_claude() {
   claude -p "$1" \
     --append-system-prompt-file "$PLAYBOOK" \
     --add-dir "/factory/workflows" \
-    --model "$MODEL" \
+    --model "${2:-$MODEL}" \
     --dangerously-skip-permissions \
     --output-format stream-json --verbose \
     >> /work/claude.jsonl 2>> /work/claude.err < /dev/null
@@ -92,7 +92,7 @@ if [ "$WORKFLOW" = "pocock" ] && [ "$PHASE" = "build" ]; then
 
 $(step_text to-tickets)
 
-$(cat /work/prompt.md)"; CODE=$?
+$(cat /work/prompt.md)" "${MODEL_TICKETS:-$MODEL}"; CODE=$?
     fi
     if [ $CODE -eq 0 ] && ! reported_end; then
       log "Schritt 2: /implement-spec"
@@ -116,7 +116,7 @@ $(cat /work/prompt.md)"; CODE=$?
     log "Schritt 3: Abschluss"
     run_claude "$(cat /work/prompt.md)
 
-$(step_text finish)"; CODE=$?
+$(step_text finish)" "${MODEL_FINISH:-$MODEL}"; CODE=$?
   fi
   # Eine Gesamtzeile für den Runner: Kosten, Schritte und Dauer aller Aufrufe zusammen
   jq -s -c '[.[] | select(.type == "result")] | {type: "result", subtype: "factory-total",

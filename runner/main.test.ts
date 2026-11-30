@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, readJobFile, redact,
-  reworksSinceApproval, setFactoryLogin, writeJobFile, type Config,
+  reworksSinceApproval, setFactoryLogin, writeJobFile, modelsFor, type Config,
 } from "./main.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "sf-test-"));
@@ -19,6 +19,21 @@ const cfg = (extra: Partial<Config> = {}): Config => ({
 });
 const c = (login: string, body: string) => ({ author: { login }, body, createdAt: "2026-11-11T10:00:00Z" });
 const issue = (comments: any[]) => ({ number: 7, title: "T", body: "B", url: "u", labels: [], comments });
+
+// ---------- Modellwahl ----------
+test("modelsFor: ohne models gilt überall model", () => {
+  assert.deepEqual(modelsFor(cfg(), { labels: [] }, "build", "rework"), { main: "opus", tickets: "opus", finish: "opus" });
+});
+test("modelsFor: je Schritt, Eskalation bei Rückgabe aus der Abnahme und per Label", () => {
+  const k = cfg({ model: "sonnet", models: { tickets: "opus", escalation: "opus" } });
+  assert.deepEqual(modelsFor(k, { labels: [] }, "check", "new"), { main: "sonnet", tickets: "sonnet", finish: "sonnet" });
+  assert.deepEqual(modelsFor(k, { labels: [] }, "build", "new"), { main: "sonnet", tickets: "opus", finish: "sonnet" });
+  assert.equal(modelsFor(k, { labels: [] }, "build", "retry").main, "sonnet");
+  assert.equal(modelsFor(k, { labels: [] }, "build", "change-request").main, "sonnet");
+  assert.deepEqual(modelsFor(k, { labels: [] }, "build", "rework"), { main: "opus", tickets: "opus", finish: "sonnet" });
+  assert.equal(modelsFor(k, { labels: [] }, "accept", "rework").main, "sonnet");
+  assert.deepEqual(modelsFor(k, { labels: [{ name: "opus" }] }, "accept", "new"), { main: "opus", tickets: "opus", finish: "opus" });
+});
 
 // ---------- Dateien aus dem Job-Ordner ----------
 

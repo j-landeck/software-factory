@@ -92,3 +92,9 @@ Die erste Nachricht sagt dir den **Modus**:
 - **Änderungswunsch zum offenen PR / Rückgabe aus der Abnahme:** Auf demselben Branch weiterarbeiten, keinen zweiten PR öffnen.
 - **Erneuter Versuch nach Fehler:** Lies den letzten Fehlerkommentar und den Hinweis des Menschen, mach dort weiter. Vorhandene Sub-Issues und Commits weiterverwenden.
 - Commits auf dem Branch bleiben erhalten. Nie force-pushen.
+
+## Modelle für Sub-Agents (Abo-Limits schonen)
+
+- **Reine Zuarbeit** (Dateien suchen, Code lesen und zusammenfassen, Logs und Testausgaben sichten, ohne etwas zu ändern): starte den Sub-Agent mit `model: haiku`.
+- **Umsetzen, Testen, Code-Review, Entscheidungen:** gib kein `model` an. Der Sub-Agent nutzt dann das Modell dieses Schritts. Setze dafür nie Haiku ein.
+- Prüfe, was ein Haiku-Sub-Agent meldet, am Code, bevor du darauf aufbaust.
