@@ -495,7 +495,7 @@ export const previewLink = (cfg: Config, slot: number) =>
 export function caddyConfig(cfg: Config, slots: number[], hash: string): string {
   const domain = cfg.preview?.domain;
   // Mit Domain holt Caddy selbst ein Zertifikat (Ports 80 und 443 müssen erreichbar sein). Ohne Domain nur HTTP.
-  const global = domain ? `{\n  admin localhost:2019\n}` : `{\n  auto_https off\n  admin localhost:2019\n}`;
+  const global = domain ? `{\n  admin localhost:2029\n}` : `{\n  auto_https off\n  admin localhost:2029\n}`;
   const blocks = slots.map((slot) =>
     `${domain ? `${domain}:${PREVIEW_PORT(slot)}` : `:${PREVIEW_PORT(slot)}`} {\n  basic_auth {\n    factory ${hash}\n  }\n  reverse_proxy 127.0.0.1:${INTERNAL_PORT(slot)}\n}`);
   if (domain) blocks.unshift(`${domain} {\n  respond "Software Factory: Vorschauen laufen auf eigenen Ports." 200\n}`);
