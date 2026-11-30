@@ -13,8 +13,11 @@
 #   GEMINI_REVIEW_DRY=1 bash ...             # nur prüfen und ausgeben, nichts posten
 set -uo pipefail
 export PATH="$HOME/.local/bin:$PATH"
-# Ohne SSH-Variablen liest agy die Anmeldung aus dem Schlüsselbund der Desktop-Sitzung.
-unset SSH_CONNECTION SSH_CLIENT SSH_TTY
+# agy speichert die Anmeldung je nach Umgebung: mit SSH-Variable in einer Datei, sonst im
+# Schlüsselbund der Desktop-Sitzung (nach einem Neustart erst nach Desktop-Login entsperrt).
+# Der Prüfer nutzt die Datei-Anmeldung (einmalig per SSH mit `agy` angemeldet, 30.11.2026),
+# damit er auch ohne Desktop-Login läuft.
+export SSH_CONNECTION="${SSH_CONNECTION:-gemini-review local}"
 
 # Arbeitsordner bewusst AUSSERHALB von $HOME: agy darf nur im eigenen Arbeitsbereich schreiben,
 # und $HOME steht bei Jonas in agys "trustedWorkspaces". Für den Prüfer wird diese Liste
