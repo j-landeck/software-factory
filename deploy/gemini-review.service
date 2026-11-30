@@ -1,0 +1,11 @@
+# Nutzer-Dienst (nicht root): Gemini-Zweitmeinung zu PRs der Factory.
+# Installieren: cp deploy/gemini-review.{service,timer} ~/.config/systemd/user/ && systemctl --user enable --now gemini-review.timer
+# Braucht: agy (Antigravity CLI) angemeldet, gh angemeldet, entsperrter Schlüsselbund (Desktop-Sitzung).
+[Unit]
+Description=Gemini-Zweitmeinung zu Pull Requests der Software Factory
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/software-factory/scripts/gemini-review.sh
+TimeoutStartSec=3600
+Nice=10
